@@ -1,9 +1,16 @@
 import uuid
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+from app.schemas.input_validation import validate_letters_only
 
 
 class TeacherCreate(BaseModel):
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        return validate_letters_only(value)
+
     name: str
     email: EmailStr
     phone: str | None = None
@@ -15,6 +22,13 @@ class TeacherCreate(BaseModel):
 
 
 class TeacherUpdate(BaseModel):
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return validate_letters_only(value)
+
     name: str | None = None
     email: EmailStr | None = None
     phone: str | None = None

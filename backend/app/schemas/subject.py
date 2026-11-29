@@ -1,9 +1,16 @@
 import uuid
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.schemas.input_validation import validate_letters_only
 
 
 class SubjectCreate(BaseModel):
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        return validate_letters_only(value)
+
     name: str
     code: str
     weekly_periods: int = 1
@@ -11,6 +18,13 @@ class SubjectCreate(BaseModel):
 
 
 class SubjectUpdate(BaseModel):
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return validate_letters_only(value)
+
     name: str | None = None
     code: str | None = None
     weekly_periods: int | None = None
