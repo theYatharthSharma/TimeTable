@@ -11,6 +11,7 @@ import type { Subject, Standard } from '../types';
 import { subjectService } from '../services/subjectService';
 import { sectionService } from '../services/sectionService';
 import { Modal } from '../components/common/Modal';
+import { cleanLettersOnly, isLettersOnly } from '../utils/inputValidation';
 
 interface SubjectsPageProps {
   onShowToast: (message: string, type: 'success' | 'error' | 'info') => void;
@@ -141,6 +142,11 @@ export const SubjectsPage: React.FC<SubjectsPageProps> = ({
 
     if (!name || !code) {
       onShowToast('Please specify subject name and code.', 'error');
+      return;
+    }
+
+    if (!isLettersOnly(name)) {
+      onShowToast('Subject name must contain only letters and spaces.', 'error');
       return;
     }
 
@@ -315,7 +321,7 @@ export const SubjectsPage: React.FC<SubjectsPageProps> = ({
               required
               placeholder="e.g. Mathematics"
               value={formData.name}
-              onChange={event => setFormData({ ...formData, name: event.target.value })}
+              onChange={event => setFormData({ ...formData, name: cleanLettersOnly(event.target.value) })}
               className="w-full px-3 py-2 text-xs text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-blue-600"
             />
           </div>

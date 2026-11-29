@@ -4,6 +4,7 @@ import { Plus, Edit2, Trash2, Layers } from 'lucide-react';
 import type { Standard, Section } from '../types';
 import { sectionService } from '../services/sectionService';
 import { Modal } from '../components/common/Modal';
+import { cleanAlphaNumeric, isAlphaNumeric } from '../utils/inputValidation';
 
 interface ClassesSectionsPageProps {
   onShowToast: (
@@ -130,6 +131,11 @@ export const ClassesSectionsPage: React.FC<ClassesSectionsPageProps> = ({
       return;
     }
 
+    if (!isAlphaNumeric(name)) {
+      onShowToast('Section name can contain only letters and numbers.', 'error');
+      return;
+    }
+
     setIsSaving(true);
 
     try {
@@ -187,12 +193,18 @@ export const ClassesSectionsPage: React.FC<ClassesSectionsPageProps> = ({
       return;
     }
 
+    const standardDisplayName = newStandardName.trim();
+    if (standardDisplayName && !isAlphaNumeric(standardDisplayName)) {
+      onShowToast('Class display name can contain only letters and numbers.', 'error');
+      return;
+    }
+
     setIsSaving(true);
 
     try {
       const standard = await sectionService.addStandard(
         newStandardLevel,
-        newStandardName.trim() || `Standard ${newStandardLevel}`
+        standardDisplayName || `Standard ${newStandardLevel}`
       );
 
       setStandards((current) =>
@@ -409,7 +421,7 @@ export const ClassesSectionsPage: React.FC<ClassesSectionsPageProps> = ({
               onChange={(event) =>
                 setSectionFormData((current) => ({
                   ...current,
-                  name: event.target.value.toUpperCase(),
+                  name: cleanAlphaNumeric(event.target.value).toUpperCase(),
                 }))
               }
               placeholder="e.g. A"
@@ -490,7 +502,7 @@ export const ClassesSectionsPage: React.FC<ClassesSectionsPageProps> = ({
             </label>
             <input
               value={newStandardName}
-              onChange={(event) => setNewStandardName(event.target.value)}
+              onChange={(event) => setNewStandardName(cleanAlphaNumeric(event.target.value))}
               placeholder={`Standard ${newStandardLevel}`}
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900"
             />

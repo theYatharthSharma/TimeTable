@@ -18,6 +18,7 @@ import { subjectService } from '../services/subjectService';
 import { sectionService } from '../services/sectionService';
 import { DAYS_OF_WEEK } from '../data/mockData';
 import { Modal } from '../components/common/Modal';
+import { cleanLettersOnly, isLettersOnly } from '../utils/inputValidation';
 
 interface TeachersPageProps {
   onShowToast: (message: string, type: 'success' | 'error' | 'info') => void;
@@ -135,6 +136,10 @@ export const TeachersPage: React.FC<TeachersPageProps> = ({ onShowToast, openAdd
     e.preventDefault();
     if (!formData.name.trim() || !formData.email.trim()) {
       onShowToast('Please fill in name and email.', 'error');
+      return;
+    }
+    if (!isLettersOnly(formData.name)) {
+      onShowToast('Teacher name must contain only letters and spaces.', 'error');
       return;
     }
     if (!editingTeacher && isAdmin && teacherPassword.length < 8) {
@@ -363,9 +368,9 @@ export const TeachersPage: React.FC<TeachersPageProps> = ({ onShowToast, openAdd
             <input
               type="text"
               required
-              placeholder="e.g. Mr. Rahul Sharma"
+              placeholder="e.g. Rahul Sharma"
               value={formData.name}
-              onChange={e => setFormData({ ...formData, name: e.target.value })}
+              onChange={e => setFormData({ ...formData, name: cleanLettersOnly(e.target.value) })}
               className="w-full px-3 py-2 text-xs text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-blue-600"
             />
           </div>

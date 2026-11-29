@@ -15,6 +15,7 @@ import {
   getSchools,
   type School as SchoolRecord,
 } from '../services/adminService';
+import { cleanSchoolName, isSchoolNameValid } from '../utils/inputValidation';
 
 const DEFAULT_DAYS = [
   'Monday',
@@ -60,6 +61,11 @@ const SchoolsPage: React.FC<{ onSchoolsChanged?: () => void }> = ({
 
     if (!name.trim()) {
       setError('Enter a school name.');
+      return;
+    }
+
+    if (!isSchoolNameValid(name)) {
+      setError('School name must start with a letter and contain only letters, numbers, spaces, hyphens (-) and underscores (_).');
       return;
     }
 
@@ -157,7 +163,7 @@ const SchoolsPage: React.FC<{ onSchoolsChanged?: () => void }> = ({
             School name
             <input
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => setName(cleanSchoolName(e.target.value))}
               placeholder="e.g. Greenwood Public School"
               className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
               required
