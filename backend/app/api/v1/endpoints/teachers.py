@@ -8,6 +8,7 @@ from app.api.deps import get_scoped_school_id, require_feature
 from app.core.permissions import FeatureCode
 from app.db.session import get_db
 from app.models.teacher import Teacher, TeacherSection, TeacherStandard, TeacherSubject
+from app.models.user import User, UserRole
 from app.models.academic import Section, Standard
 from app.models.subject import Subject
 from app.schemas.teacher import TeacherCreate, TeacherOut, TeacherUpdate
@@ -127,12 +128,56 @@ async def update_teacher(
     return await _teacher_out(db, teacher)
 
 
-@router.delete("/{teacher_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[_manage])
+
+@router.delete(
+    "/{teacher_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[_manage],
+)
 async def delete_teacher(
-    teacher_id: uuid.UUID, school_id: uuid.UUID = Depends(get_scoped_school_id), db: AsyncSession = Depends(get_db)
+    teacher_id: uuid.UUID,
+    school_id: uuid.UUID = Depends(get_scoped_school_id),
+    db: AsyncSession = Depends(get_db),
 ) -> None:
+    """
+    Permanently delete a teacher profile and its associated
+    teacher login account, if one exists.
+
+    Associated records are cleaned up through database
+    foreign-key CASCADE constraints.
+    """
+
+    # 1. Find the teacher profile within the active school.
     teacher = await db.get(Teacher, teacher_id)
+
     if teacher is None or teacher.school_id != school_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Teacher not found.")
-    await db.delete(teacher)
-    await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Teacher not found in this school.",
+        )
+
+    try:
+        # 2. Find the associated teacher login account.
+        result = await db.execute(
+            select(User).where(
+                User.teacher_profile_id == teacher.id,
+                User.role == UserRole.TEACHER,
+                User.school_id == school_id,
+            )
+        )
+
+        teacher_user = result.scalar_one_or_none()
+
+        # 3. Delete the login account first, if it exists.
+        if teacher_user is not None:
+            await db.delete(teacher_user)
+
+        # 4. Delete the teacher profile.
+        await db.delete(teacher)
+
+        # 5. Commit both deletions together.
+        await db.commit()
+
+    except Exception:
+        await db.rollback()
+        raise
