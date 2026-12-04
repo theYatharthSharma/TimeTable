@@ -138,6 +138,10 @@ export const TeachersPage: React.FC<TeachersPageProps> = ({ onShowToast, openAdd
       onShowToast('Please fill in name and email.', 'error');
       return;
     }
+    if (formData.standardIds.length === 0) {
+      onShowToast('Select a standard for this teacher.', 'error');
+      return;
+    }
     if (!isLettersOnly(formData.name)) {
       onShowToast('Teacher name must contain only letters and spaces.', 'error');
       return;
@@ -422,6 +426,7 @@ export const TeachersPage: React.FC<TeachersPageProps> = ({ onShowToast, openAdd
                 }}
                 className="w-full px-3 py-2 text-xs text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-blue-600"
               >
+                <option value="" disabled>Select a standard</option>
                 {standards.map(s => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -484,6 +489,9 @@ export const TeachersPage: React.FC<TeachersPageProps> = ({ onShowToast, openAdd
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
               Assigned Sections
             </label>
+            {formData.standardIds.length === 0 && (
+              <p className="text-xs text-slate-500">Select a standard first to see its sections.</p>
+            )}
             <div className="flex flex-wrap gap-2">
               {allSections.filter(section => formData.standardIds.includes(section.standardId)).map(section => {
                 const secId = section.id;
@@ -508,7 +516,7 @@ export const TeachersPage: React.FC<TeachersPageProps> = ({ onShowToast, openAdd
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                     }`}
                   >
-                    Section {secId}
+                    Section {section.name}
                   </button>
                 );
               })}

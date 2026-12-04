@@ -1,7 +1,9 @@
+import asyncio
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass
 
+from ortools.sat.python import cp_model
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -553,12 +555,6 @@ async def generate_timetable(
         TimetableEntry
     ] = []
 
-    remaining_tasks = list(tasks)
-
-    # Safety limit for backtracking.
-    node_counter = 0
-    max_nodes = 100_000
-
     # ========================================================
     # 16. TEACHER CONSTRAINT CHECK
     # ========================================================
@@ -709,254 +705,171 @@ async def generate_timetable(
     # 17. CANDIDATE GENERATION
     # ========================================================
 
-    def get_candidates(
-        task: LessonTask,
-    ):
-        candidates = []
+    # Static teacher eligibility (subject + section + standard), cached.
+    _eligible_cache: dict = {}
 
-        subject = subject_map.get(
-            task.subject_id
+    def eligible_teachers(task: LessonTask):
+        key = (task.section_id, task.subject_id, task.standard_id)
+        if key not in _eligible_cache:
+            _eligible_cache[key] = [
+                t for t in teachers
+                if task.subject_id in subjects_by_teacher.get(t.id, set())
+                and task.section_id in sections_by_teacher.get(t.id, set())
+                and task.standard_id in standards_by_teacher.get(t.id, set())
+            ]
+        return _eligible_cache[key]
+
+    # 19a. PRE-CHECKS (clear errors instead of a generic failure)
+    section_name = {sec.id: sec.name for sec in all_sections}
+    for t in tasks:
+        if not eligible_teachers(t):
+            raise TimetableGenerationError(
+                f"No teacher is assigned to teach "
+                f"{subject_map[t.subject_id].name} in section "
+                f"{section_name.get(t.section_id, '?')}. Assign a teacher to "
+                f"this subject, standard and section on the Teachers page."
+            )
+    need: dict = defaultdict(int)
+    for t in tasks:
+        need[t.section_id] += 1
+    for sec_id, count in need.items():
+        free = sum(
+            1 for sl in all_slots
+            if (sec_id, sl.day, sl.period) not in occupied_section_slots
         )
+        if count > free:
+            raise TimetableGenerationError(
+                f"Section {section_name.get(sec_id, '?')} needs {count} "
+                f"periods per week but only {free} slots are free. Lower "
+                f"subject weekly periods or raise periods per day."
+            )
 
-        if subject is None:
-            return candidates
+    # Necessary condition: enough teacher capacity per subject.
+    demand: dict = defaultdict(int)
+    pool: dict = defaultdict(set)
+    for t in tasks:
+        demand[t.subject_id] += 1
+        pool[t.subject_id].update(x.id for x in eligible_teachers(t))
+    teacher_by_id = {x.id: x for x in teachers}
+    for subj_id, count in demand.items():
+        capacity = 0
+        for tid in pool[subj_id]:
+            tr = teacher_by_id[tid]
+            days = [
+                d for d in working_days
+                if not tr.working_days or d.value in tr.working_days
+            ]
+            capacity += len(days) * min(
+                tr.max_periods_per_day or periods_per_day, periods_per_day
+            )
+        if count > capacity:
+            raise TimetableGenerationError(
+                f"Not enough teachers for {subject_map[subj_id].name}: "
+                f"{count} periods are needed per week but the assigned "
+                f"teachers can cover at most {capacity}. Assign more "
+                f"teachers or raise their daily limits."
+            )
 
-        for slot in all_slots:
+    # ========================================================
+    # 19. SOLVE (OR-Tools CP-SAT)
+    # ========================================================
 
-            # Section already occupied.
-            if (
-                task.section_id,
-                slot.day,
-                slot.period,
-            ) in occupied_section_slots:
-                continue
+    def daily_limit(teacher: Teacher) -> int:
+        limit = teacher.max_periods_per_day or 0
+        avail = availability_by_teacher.get(teacher.id)
+        if avail and avail.max_periods_per_day:
+            limit = min(limit, avail.max_periods_per_day) if limit else avail.max_periods_per_day
+        return limit
 
-            for teacher in teachers:
+    lessons: dict = defaultdict(int)  # (section, standard, subject) -> periods
+    for t in tasks:
+        lessons[(t.section_id, t.standard_id, t.subject_id)] += 1
 
-                if not teacher_can_teach(
-                    teacher,
-                    task,
-                    slot,
-                ):
+    model = cp_model.CpModel()
+    placed = []  # (section, standard, subject, teacher, slot, var)
+    by_section_slot: dict = defaultdict(list)
+    by_teacher_slot: dict = defaultdict(list)
+    by_teacher_day: dict = defaultdict(list)
+    by_subject_day: dict = defaultdict(list)
+
+    for (sec_id, std_id, subj_id), count in lessons.items():
+        task = LessonTask(section_id=sec_id, standard_id=std_id, subject_id=subj_id)
+        lesson_vars = []
+        for teacher in eligible_teachers(task):
+            for slot in all_slots:
+                if (sec_id, slot.day, slot.period) in occupied_section_slots:
                     continue
-
-                # --------------------------------------------
-                # Soft preference:
-                # spread same subject across the week.
-                # --------------------------------------------
-
-                same_subject_same_day = sum(
-                    1
-                    for entry
-                    in generated_entries
-                    if (
-                        entry.section_id
-                        == task.section_id
-                        and entry.subject_id
-                        == task.subject_id
-                        and entry.day
-                        == slot.day
-                    )
-                )
-
-                teacher_day_load = (
-                    teacher_daily_load[
-                        (
-                            teacher.id,
-                            slot.day,
-                        )
-                    ]
-                )
-
-                # Lower score is preferred.
-                score = (
-                    same_subject_same_day,
-                    teacher_day_load,
-                    slot.period,
-                )
-
-                candidates.append(
-                    (
-                        score,
-                        slot,
-                        teacher,
-                        subject,
-                    )
-                )
-
-        candidates.sort(
-            key=lambda item: item[0]
-        )
-
-        return candidates
-
-    # ========================================================
-    # 18. BACKTRACKING SCHEDULER
-    # ========================================================
-
-    def backtrack() -> bool:
-        nonlocal node_counter
-
-        node_counter += 1
-
-        if node_counter > max_nodes:
-            return False
-
-        # All lessons successfully assigned.
-        if not remaining_tasks:
-            return True
-
-        best_task_index = None
-        best_candidates = None
-
-        # ----------------------------------------------------
-        # Minimum Remaining Values heuristic.
-        #
-        # Schedule the most constrained lesson first.
-        # ----------------------------------------------------
-
-        for index, task in enumerate(
-            remaining_tasks
-        ):
-
-            candidates = get_candidates(
-                task
+                if not teacher_can_teach(teacher, task, slot):
+                    continue
+                var = model.NewBoolVar("")
+                placed.append((sec_id, std_id, subj_id, teacher, slot, var))
+                lesson_vars.append(var)
+                by_section_slot[(sec_id, slot.day, slot.period)].append(var)
+                by_teacher_slot[(teacher.id, slot.day, slot.period)].append(var)
+                by_teacher_day[(teacher.id, slot.day)].append(var)
+                by_subject_day[(sec_id, subj_id, slot.day)].append(var)
+        if len(lesson_vars) < count:
+            raise TimetableGenerationError(
+                f"Not enough free slots/teacher availability to place "
+                f"{subject_map[subj_id].name} in section "
+                f"{section_name.get(sec_id, '?')} ({count} periods needed). "
+                f"Check teacher availability, working days and locked entries."
             )
+        model.Add(sum(lesson_vars) == count)
 
-            if not candidates:
-                return False
+    for group in (*by_section_slot.values(), *by_teacher_slot.values()):
+        if len(group) > 1:
+            model.AddAtMostOne(group)
 
-            if (
-                best_candidates is None
-                or len(candidates)
-                < len(best_candidates)
-            ):
+    for (teacher_id, day), group in by_teacher_day.items():
+        limit = daily_limit(teacher_by_id[teacher_id])
+        if limit:
+            room = max(limit - teacher_daily_load[(teacher_id, day)], 0)
+            if len(group) > room:
+                model.Add(sum(group) <= room)
 
-                best_task_index = index
-                best_candidates = candidates
+    # Soft preference: spread a subject across the week.
+    spread = []
+    for group in by_subject_day.values():
+        if len(group) > 1:
+            extra = model.NewIntVar(0, periods_per_day, "")
+            model.Add(extra >= sum(group) - 1)
+            spread.append(extra)
+    if spread:
+        model.Minimize(sum(spread))
 
-                if len(candidates) == 1:
-                    break
+    solver = cp_model.CpSolver()
+    solver.parameters.max_time_in_seconds = 20
+    solver.parameters.num_workers = 4
+    status = await asyncio.to_thread(solver.Solve, model)
 
-        task = remaining_tasks.pop(
-            best_task_index
-        )
-
-        for (
-            _score,
-            slot,
-            teacher,
-            subject,
-        ) in best_candidates:
-
-            # ------------------------------------------------
-            # Reserve section slot
-            # ------------------------------------------------
-
-            section_slot = (
-                task.section_id,
-                slot.day,
-                slot.period,
-            )
-
-            occupied_section_slots.add(
-                section_slot
-            )
-
-            # ------------------------------------------------
-            # Reserve teacher slot
-            # ------------------------------------------------
-
-            teacher_slot = (
-                teacher.id,
-                slot.day,
-                slot.period,
-            )
-
-            teacher_busy_slots.add(
-                teacher_slot
-            )
-
-            # ------------------------------------------------
-            # Increase teacher daily load
-            # ------------------------------------------------
-
-            teacher_day = (
-                teacher.id,
-                slot.day,
-            )
-
-            teacher_daily_load[
-                teacher_day
-            ] += 1
-
-            # ------------------------------------------------
-            # Create generated entry
-            # ------------------------------------------------
-
-            entry = TimetableEntry(
-                school_id=school.id,
-                standard_id=task.standard_id,
-                section_id=task.section_id,
-                day=slot.day,
-                period=slot.period,
-                subject_id=subject.id,
-                teacher_id=teacher.id,
-                is_locked=False,
-            )
-
-            generated_entries.append(
-                entry
-            )
-
-            # ------------------------------------------------
-            # Continue recursively
-            # ------------------------------------------------
-
-            if backtrack():
-                return True
-
-            # ------------------------------------------------
-            # Undo assignment
-            # ------------------------------------------------
-
-            generated_entries.pop()
-
-            occupied_section_slots.remove(
-                section_slot
-            )
-
-            teacher_busy_slots.remove(
-                teacher_slot
-            )
-
-            teacher_daily_load[
-                teacher_day
-            ] -= 1
-
-        # Put task back if all candidates failed.
-        remaining_tasks.insert(
-            best_task_index,
-            task,
-        )
-
-        return False
-
-    # ========================================================
-    # 19. RUN GENERATION
-    # ========================================================
-
-    success = backtrack()
-
-    if not success:
-
+    if status == cp_model.INFEASIBLE:
         raise TimetableGenerationError(
-            "Unable to generate a valid timetable. "
-            "Please check teacher-subject assignments, "
-            "teacher-section assignments, teacher-standard "
-            "assignments, teacher availability, daily limits, "
-            "weekly subject periods, and locked timetable entries."
+            "No valid timetable exists with the current assignments and "
+            "limits. Common causes: too few teachers for a subject, teachers "
+            "not assigned to a section, daily limits or availability too "
+            "tight, or locked entries blocking slots."
         )
+    if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        raise TimetableGenerationError(
+            "Timed out while searching for a timetable. Add teachers or "
+            "relax limits, then try again (or generate one standard at a time)."
+        )
+
+    for sec_id, std_id, subj_id, teacher, slot, var in placed:
+        if solver.Value(var):
+            generated_entries.append(
+                TimetableEntry(
+                    school_id=school.id,
+                    standard_id=std_id,
+                    section_id=sec_id,
+                    day=slot.day,
+                    period=slot.period,
+                    subject_id=subj_id,
+                    teacher_id=teacher.id,
+                    is_locked=False,
+                )
+            )
 
     # ========================================================
     # 20. REMOVE OLD UNLOCKED TARGET ENTRIES
