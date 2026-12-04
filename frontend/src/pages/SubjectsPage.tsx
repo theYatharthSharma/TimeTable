@@ -291,7 +291,7 @@ export const SubjectsPage: React.FC<SubjectsPageProps> = ({
                       Applicable Standards:
                     </span>
                     <span className="font-medium text-slate-700 text-right">
-                      Standards {subject.standardIds.join(', ')}
+                      {subject.standardIds.map(id => standards.find(s => s.id === id)?.name ?? '—').join(', ') || '—'}
                     </span>
                   </div>
                 </div>

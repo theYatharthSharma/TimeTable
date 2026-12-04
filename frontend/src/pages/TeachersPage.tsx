@@ -294,7 +294,7 @@ export const TeachersPage: React.FC<TeachersPageProps> = ({ onShowToast, openAdd
 
                     {/* Standard */}
                     <td className="py-3.5 px-4 text-slate-700">
-                      Standard {t.standardIds.join(', ')}
+                      {t.standardIds.map(id => standards.find(s => s.id === id)?.name ?? '—').join(', ') || '—'}
                     </td>
 
                     {/* Subjects */}
@@ -313,7 +313,7 @@ export const TeachersPage: React.FC<TeachersPageProps> = ({ onShowToast, openAdd
 
                     {/* Sections */}
                     <td className="py-3.5 px-4 text-slate-600 font-medium">
-                      {t.sectionIds.join(', ')}
+                      {t.sectionIds.map(id => { const sec = allSections.find(s => s.id === id); return sec ? `Section ${sec.name}` : '—'; }).join(', ') || '—'}
                     </td>
 
                     {/* Max periods */}
