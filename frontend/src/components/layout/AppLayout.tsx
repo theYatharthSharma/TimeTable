@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import {
   LayoutDashboard,
@@ -23,6 +23,7 @@ import {
 
 import { User, UserRole } from '../../types';
 import type { School as SchoolRecord } from '../../services/adminService';
+import { notificationService, NOTIFICATIONS_CHANGED } from '../../services/notificationService';
 
 interface AppLayoutProps {
   currentUser: User;
@@ -47,6 +48,27 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   children,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  // Unread-notification badge: refresh on page change, on read/unread changes, and every 30s.
+  useEffect(() => {
+    if (currentUser.role === 'admin') return;
+    let cancelled = false;
+    const refresh = () => {
+      notificationService.unreadCount()
+        .then(n => { if (!cancelled) setUnreadCount(n); })
+        .catch(() => { /* keep the last known count */ });
+    };
+    refresh();
+    window.addEventListener(NOTIFICATIONS_CHANGED, refresh);
+    const timer = window.setInterval(refresh, 30000);
+    return () => { cancelled = true; window.removeEventListener(NOTIFICATIONS_CHANGED, refresh); window.clearInterval(timer); };
+  }, [currentUser.role, currentUser.id, currentPage]);
+
+  const badge = (id: string) =>
+    id === 'notifications' && unreadCount > 0 ? (
+      <span className="ml-auto min-w-5 rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[10px] font-bold leading-none text-white">{unreadCount > 99 ? '99+' : unreadCount}</span>
+    ) : null;
 
   const getNavItems = () => {
     if (currentUser.role === 'admin') {
@@ -254,6 +276,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                         }`}
                     />
                     <span className="truncate">{item.label}</span>
+                    {badge(item.id)}
                   </button>
                 );
               })}
@@ -327,6 +350,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                       >
                         <Icon className="w-4 h-4 shrink-0" />
                         <span>{item.label}</span>
+                        {badge(item.id)}
                       </button>
                     );
                   })}

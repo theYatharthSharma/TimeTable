@@ -13,3 +13,5 @@ from app.models.teacher import Teacher  # noqa: F401
 from app.models.availability import TeacherAvailability  # noqa: F401
 from app.models.timetable import TimetableEntry  # noqa: F401
 from app.models.ai_constraint import AiConstraint  # noqa: F401
+from app.models.leave_request import LeaveRequest  # noqa: F401
+from app.models.notification import Notification  # noqa: F401

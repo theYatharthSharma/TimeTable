@@ -6,6 +6,8 @@ from app.api.v1.endpoints import (
     ai_constraints,
     auth,
     availability,
+    leave,
+    notifications,
     principal,
     settings,
     subjects,
@@ -24,3 +26,5 @@ api_router.include_router(teachers.router)
 api_router.include_router(availability.router)
 api_router.include_router(timetable.router)
 api_router.include_router(ai_constraints.router)
+api_router.include_router(leave.router)
+api_router.include_router(notifications.router)
