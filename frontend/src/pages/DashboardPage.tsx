@@ -21,7 +21,7 @@ import {
   Subject,
 } from '../types';
 
-import { teacherService } from '../services/teacherService';
+import { teacherService, type MyTeacherProfile } from '../services/teacherService';
 import { subjectService } from '../services/subjectService';
 import { sectionService } from '../services/sectionService';
 import { timetableService } from '../services/timetableService';
@@ -56,6 +56,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const [standards, setStandards] = useState<Standard[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [myProfile, setMyProfile] = useState<MyTeacherProfile | null>(null);
+
+  useEffect(() => {
+    if (currentUser.role !== 'teacher') return;
+    let cancelled = false;
+    teacherService.getMyProfile()
+      .then(p => { if (!cancelled) setMyProfile(p); })
+      .catch(() => { if (!cancelled) setMyProfile(null); });
+    return () => { cancelled = true; };
+  }, [currentUser.id, currentUser.role]);
 
   useEffect(() => {
     let cancelled = false;
@@ -157,10 +167,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
    * Teacher-specific information
    * --------------------------------------------------------------------------
    */
-
-  const teacherProfile = teachers.find(
-    t => t.id === currentUser.teacherId
-  );
 
   const currentDayIndex = new Date().getDay();
 
@@ -308,13 +314,22 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
 
             <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-              {teacherProfile?.sectionIds.length ?? 0}
+              {myProfile?.sections.length ?? 0}
             </div>
 
             <div className="text-[11px] text-slate-500 mt-2">
               Sections:{' '}
-              {teacherProfile?.sectionIds.length ? teacherProfile.sectionIds.join(', ') : 'Assignment details unavailable'}
+              {myProfile
+                ? (myProfile.sections.length
+                    ? myProfile.sections.map(s => `${s.standardName} – ${s.name}`).join(', ')
+                    : 'None assigned yet')
+                : 'Assignment details unavailable'}
             </div>
+            {myProfile && myProfile.subjects.length > 0 && (
+              <div className="text-[11px] text-slate-500 mt-1">
+                Subjects: {myProfile.subjects.map(s => s.name).join(', ')}
+              </div>
+            )}
           </div>
         </div>
 

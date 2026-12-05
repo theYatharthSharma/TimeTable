@@ -54,6 +54,39 @@ class TeacherOut(BaseModel):
 
 from pydantic import Field
 
+
+class NamedRef(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class SelfSection(BaseModel):
+    id: uuid.UUID
+    name: str
+    standard_id: uuid.UUID
+    standard_name: str
+
+
+class SelfSubject(BaseModel):
+    id: uuid.UUID
+    name: str
+    code: str
+    weekly_periods: int
+
+
+class TeacherSelfOut(BaseModel):
+    """A teacher's own profile, with assignments resolved to names."""
+
+    id: uuid.UUID
+    name: str
+    email: str
+    max_periods_per_day: int
+    working_days: list[str]
+    standards: list[NamedRef]
+    sections: list[SelfSection]
+    subjects: list[SelfSubject]
+
+
 class AdminTeacherCreate(TeacherCreate):
     """Admin creates a teacher profile and login in one request."""
 

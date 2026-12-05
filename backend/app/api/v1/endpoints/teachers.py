@@ -4,14 +4,17 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_scoped_school_id, require_feature
+from app.api.deps import get_current_user, get_scoped_school_id, require_feature
 from app.core.permissions import FeatureCode
 from app.db.session import get_db
 from app.models.teacher import Teacher, TeacherSection, TeacherStandard, TeacherSubject
-from app.models.user import User, UserRole
 from app.models.academic import Section, Standard
 from app.models.subject import Subject
-from app.schemas.teacher import TeacherCreate, TeacherOut, TeacherUpdate
+from app.models.user import User, UserRole
+from app.schemas.teacher import (
+    NamedRef, SelfSection, SelfSubject, TeacherCreate, TeacherOut,
+    TeacherSelfOut, TeacherUpdate,
+)
 
 router = APIRouter(prefix="/teachers", tags=["teachers"])
 
@@ -55,6 +58,47 @@ async def _validate_assignments(db: AsyncSession, school_id: uuid.UUID, standard
         result = await db.execute(select(model.id).where(model.school_id == school_id, model.id.in_(ids)))
         if set(result.scalars().all()) != set(ids):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"One or more selected {label}s do not belong to this school.")
+
+
+@router.get("/me", response_model=TeacherSelfOut)
+async def get_my_profile(
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+) -> TeacherSelfOut:
+    """The logged-in teacher's own assignments (names resolved)."""
+    if current_user.role != UserRole.TEACHER or current_user.teacher_profile_id is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only linked teacher accounts can use this.")
+    teacher = (
+        await db.execute(
+            select(Teacher).where(
+                Teacher.id == current_user.teacher_profile_id,
+                Teacher.school_id == current_user.school_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if teacher is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Teacher profile not found.")
+
+    standards = (await db.execute(
+        select(Standard).join(TeacherStandard, TeacherStandard.standard_id == Standard.id)
+        .where(TeacherStandard.teacher_id == teacher.id).order_by(Standard.level)
+    )).scalars().all()
+    sections = (await db.execute(
+        select(Section, Standard.name).join(Standard, Standard.id == Section.standard_id)
+        .join(TeacherSection, TeacherSection.section_id == Section.id)
+        .where(TeacherSection.teacher_id == teacher.id).order_by(Standard.level, Section.name)
+    )).all()
+    subjects = (await db.execute(
+        select(Subject).join(TeacherSubject, TeacherSubject.subject_id == Subject.id)
+        .where(TeacherSubject.teacher_id == teacher.id).order_by(Subject.name)
+    )).scalars().all()
+
+    return TeacherSelfOut(
+        id=teacher.id, name=teacher.name, email=teacher.email,
+        max_periods_per_day=teacher.max_periods_per_day, working_days=teacher.working_days,
+        standards=[NamedRef(id=s.id, name=s.name) for s in standards],
+        sections=[SelfSection(id=sec.id, name=sec.name, standard_id=sec.standard_id, standard_name=std_name) for sec, std_name in sections],
+        subjects=[SelfSubject(id=s.id, name=s.name, code=s.code, weekly_periods=s.weekly_periods) for s in subjects],
+    )
 
 
 @router.get("", response_model=list[TeacherOut])
@@ -128,56 +172,12 @@ async def update_teacher(
     return await _teacher_out(db, teacher)
 
 
-
-@router.delete(
-    "/{teacher_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[_manage],
-)
+@router.delete("/{teacher_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[_manage])
 async def delete_teacher(
-    teacher_id: uuid.UUID,
-    school_id: uuid.UUID = Depends(get_scoped_school_id),
-    db: AsyncSession = Depends(get_db),
+    teacher_id: uuid.UUID, school_id: uuid.UUID = Depends(get_scoped_school_id), db: AsyncSession = Depends(get_db)
 ) -> None:
-    """
-    Permanently delete a teacher profile and its associated
-    teacher login account, if one exists.
-
-    Associated records are cleaned up through database
-    foreign-key CASCADE constraints.
-    """
-
-    # 1. Find the teacher profile within the active school.
     teacher = await db.get(Teacher, teacher_id)
-
     if teacher is None or teacher.school_id != school_id:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Teacher not found in this school.",
-        )
-
-    try:
-        # 2. Find the associated teacher login account.
-        result = await db.execute(
-            select(User).where(
-                User.teacher_profile_id == teacher.id,
-                User.role == UserRole.TEACHER,
-                User.school_id == school_id,
-            )
-        )
-
-        teacher_user = result.scalar_one_or_none()
-
-        # 3. Delete the login account first, if it exists.
-        if teacher_user is not None:
-            await db.delete(teacher_user)
-
-        # 4. Delete the teacher profile.
-        await db.delete(teacher)
-
-        # 5. Commit both deletions together.
-        await db.commit()
-
-    except Exception:
-        await db.rollback()
-        raise
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Teacher not found.")
+    await db.delete(teacher)
+    await db.commit()

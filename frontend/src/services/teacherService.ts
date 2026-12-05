@@ -22,7 +22,39 @@ function mapTeacher(value: BackendTeacher): Teacher {
   };
 }
 
+export interface MyTeacherProfile {
+  id: string;
+  name: string;
+  email: string;
+  maxPeriodsPerDay: number;
+  workingDays: string[];
+  standards: { id: string; name: string }[];
+  sections: { id: string; name: string; standardId: string; standardName: string }[];
+  subjects: { id: string; name: string; code: string; weeklyPeriods: number }[];
+}
+
+interface BackendMyProfile {
+  id: string; name: string; email: string;
+  max_periods_per_day: number; working_days: string[];
+  standards: { id: string; name: string }[];
+  sections: { id: string; name: string; standard_id: string; standard_name: string }[];
+  subjects: { id: string; name: string; code: string; weekly_periods: number }[];
+}
+
 export const teacherService = {
+  /** The logged-in teacher's own assignments (names already resolved). */
+  async getMyProfile(): Promise<MyTeacherProfile> {
+    const d = await schoolRequest<BackendMyProfile>('/teachers/me');
+    return {
+      id: d.id, name: d.name, email: d.email,
+      maxPeriodsPerDay: d.max_periods_per_day,
+      workingDays: d.working_days ?? [],
+      standards: d.standards ?? [],
+      sections: (d.sections ?? []).map(s => ({ id: s.id, name: s.name, standardId: s.standard_id, standardName: s.standard_name })),
+      subjects: (d.subjects ?? []).map(s => ({ id: s.id, name: s.name, code: s.code, weeklyPeriods: s.weekly_periods })),
+    };
+  },
+
   async getTeachers(): Promise<Teacher[]> {
     const data = await schoolRequest<BackendTeacher[]>('/teachers');
     if (!Array.isArray(data)) throw new Error('Teachers API did not return a list.');
