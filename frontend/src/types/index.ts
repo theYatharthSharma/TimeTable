@@ -64,6 +64,8 @@ export interface TeacherAvailability {
   // Day -> map of period number to boolean (true = available, false = unavailable)
   schedule: Record<DayOfWeek, Record<number, boolean>>;
   maxPeriodsPerDay: number;
+  // Server-decided: false = view-only (e.g. principal without manage_teacher_availability).
+  canEdit?: boolean;
 }
 
 export interface TimetableEntry {

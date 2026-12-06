@@ -1,5 +1,5 @@
+import datetime as dt
 import uuid
-from datetime import date, datetime
 
 from sqlalchemy import Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -34,10 +34,10 @@ class SwapRequest(UUIDPKMixin, TimestampMixin, Base):
     requester_lesson: Mapped[dict] = mapped_column(JSONB, nullable=False)
     target_lesson: Mapped[dict] = mapped_column(JSONB, nullable=False)
     scope: Mapped[str] = mapped_column(String(12), nullable=False)  # day|week|permanent
-    effective_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    effective_date: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
     message: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")  # pending|accepted|declined|cancelled|expired
-    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    responded_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class TimetableOverride(UUIDPKMixin, TimestampMixin, Base):
@@ -55,7 +55,7 @@ class TimetableOverride(UUIDPKMixin, TimestampMixin, Base):
     swap_request_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("swap_requests.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    date: Mapped[date] = mapped_column(Date, nullable=False)
+    date: Mapped[dt.date] = mapped_column(Date, nullable=False)
     section_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("sections.id", ondelete="CASCADE"), nullable=False
     )

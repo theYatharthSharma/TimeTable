@@ -13,3 +13,4 @@ class AvailabilityOut(BaseModel):
     teacher_id: uuid.UUID
     max_periods_per_day: int
     schedule: dict
+    can_edit: bool = True
