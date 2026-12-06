@@ -607,7 +607,7 @@ export const TimetableViewPage: React.FC<
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center min-h-[500px]">
+      <div className="flex items-center justify-center min-h-125">
         <div className="text-center">
           <div className="w-10 h-10 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin mx-auto" />
 
@@ -890,7 +890,7 @@ if (error) {
                 {DAYS_OF_WEEK.map(day => (
                   <th
                     key={day}
-                    className="py-3.5 px-3 text-center min-w-[130px] border-r border-slate-100"
+                    className="py-3.5 px-3 text-center min-w-32.5 border-r border-slate-100"
                   >
                     <span className="font-bold text-slate-900">
                       {day}

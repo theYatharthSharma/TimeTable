@@ -205,7 +205,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   if (timetableLoading) {
     return (
-      <div className="min-h-[400px] flex items-center justify-center">
+      <div className="min-h-100 flex items-center justify-center">
         <div className="bg-white border border-slate-200 rounded-2xl shadow-2xs px-8 py-6 text-center">
           <div className="w-10 h-10 mx-auto mb-4 rounded-full border-4 border-slate-200 border-t-blue-600 animate-spin" />
 

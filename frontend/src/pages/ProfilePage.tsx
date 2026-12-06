@@ -87,7 +87,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             </div>
             <div className="flex items-center justify-between">
               <span className="text-slate-400">School:</span>
-              <span className="font-semibold text-slate-800 text-right truncate max-w-[150px]">
+              <span className="font-semibold text-slate-800 text-right truncate max-w-37.5">
                 {currentUser.schoolName}
               </span>
             </div>
