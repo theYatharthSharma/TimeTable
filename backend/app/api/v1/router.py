@@ -9,6 +9,7 @@ from app.api.v1.endpoints import (
     leave,
     notifications,
     principal,
+    swap,
     settings,
     subjects,
     teachers,
@@ -28,3 +29,4 @@ api_router.include_router(timetable.router)
 api_router.include_router(ai_constraints.router)
 api_router.include_router(leave.router)
 api_router.include_router(notifications.router)
+api_router.include_router(swap.router)

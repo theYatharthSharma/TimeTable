@@ -20,6 +20,8 @@ class TimetableEntryOut(BaseModel):
     subject_id: uuid.UUID
     teacher_id: uuid.UUID
     is_locked: bool
+    # True when a day/week swap changes the teacher for the requested week.
+    is_swapped: bool = False
 
 
 class GenerationConfig(BaseModel):

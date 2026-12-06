@@ -2,9 +2,10 @@ import asyncio
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass
+from datetime import date
 
 from ortools.sat.python import cp_model
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.academic import Section
@@ -16,6 +17,7 @@ from app.models.teacher import (
     TeacherStandard,
     TeacherSubject,
 )
+from app.models.swap import SwapRequest, TimetableOverride
 from app.models.timetable import DayOfWeek, TimetableEntry
 from app.schemas.timetable import GenerationConfig
 
@@ -883,6 +885,25 @@ async def generate_timetable(
             ),
             TimetableEntry.is_locked.is_(False),
         )
+    )
+
+    # Temporary swaps point at the old lessons: drop upcoming ones, and expire
+    # pending swap requests whose lessons were just deleted (FK set them NULL).
+    await db.execute(
+        delete(TimetableOverride).where(
+            TimetableOverride.school_id == school.id,
+            TimetableOverride.section_id.in_(target_section_ids),
+            TimetableOverride.date >= date.today(),
+        )
+    )
+    await db.execute(
+        update(SwapRequest)
+        .where(
+            SwapRequest.school_id == school.id,
+            SwapRequest.status == "pending",
+            or_(SwapRequest.requester_entry_id.is_(None), SwapRequest.target_entry_id.is_(None)),
+        )
+        .values(status="expired")
     )
 
     # ========================================================

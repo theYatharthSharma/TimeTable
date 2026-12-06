@@ -75,6 +75,8 @@ export interface TimetableEntry {
   subjectId: string;
   teacherId: string;
   isLocked?: boolean;
+  /** True when a day/week swap changes the teacher for the requested week. */
+  isSwapped?: boolean;
 }
 
 export interface TimetableConflict {

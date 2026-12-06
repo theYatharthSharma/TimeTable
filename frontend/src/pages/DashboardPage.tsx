@@ -24,7 +24,7 @@ import {
 import { teacherService, type MyTeacherProfile } from '../services/teacherService';
 import { subjectService } from '../services/subjectService';
 import { sectionService } from '../services/sectionService';
-import { timetableService } from '../services/timetableService';
+import { timetableService, currentWeekDate } from '../services/timetableService';
 import { DAYS_OF_WEEK } from '../data/mockData';
 import { InlineErrorState } from '../components/common/InlineErrorState';
 
@@ -133,7 +133,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         setTimetableLoading(true);
         setTimetableError(null);
 
-        const entries = await timetableService.getEntries();
+        const entries = await timetableService.getEntries(currentWeekDate());
 
         if (!cancelled) {
           setAllEntries(entries);

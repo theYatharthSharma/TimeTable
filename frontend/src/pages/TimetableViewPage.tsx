@@ -19,7 +19,7 @@ import {
   Teacher,
 } from '../types';
 
-import { timetableService } from '../services/timetableService';
+import { timetableService, currentWeekDate } from '../services/timetableService';
 import { sectionService } from '../services/sectionService';
 import { subjectService } from '../services/subjectService';
 import { InlineErrorState } from '../components/common/InlineErrorState';
@@ -235,7 +235,7 @@ export const TimetableViewPage: React.FC<
         backendRequest<BackendTeacher[]>(
           '/teachers'
         ),
-        timetableService.getEntries(),
+        timetableService.getEntries(currentWeekDate()),
       ]);
 
       setStandards(backendStandards);
@@ -552,7 +552,7 @@ export const TimetableViewPage: React.FC<
        * Reload timetable from PostgreSQL.
        */
       const refreshedEntries =
-        await timetableService.getEntries();
+        await timetableService.getEntries(currentWeekDate());
 
       setEntries(refreshedEntries);
 

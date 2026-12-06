@@ -103,7 +103,14 @@ const mapBackendEntry = (entry: any): TimetableEntry => {
     period: entry.period,
     subjectId: entry.subject_id,
     teacherId: entry.teacher_id,
+    isSwapped: Boolean(entry.is_swapped),
   };
+};
+
+/** Local calendar date as YYYY-MM-DD (used to ask for the current week's timetable). */
+export const currentWeekDate = (): string => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
 export const timetableService = {
@@ -111,11 +118,12 @@ export const timetableService = {
   /**
    * Get the complete timetable from FastAPI.
    */
-  async getEntries(): Promise<TimetableEntry[]> {
+  async getEntries(weekOf?: string): Promise<TimetableEntry[]> {
     const schoolId = requireSchoolId();
 
+    // With weekOf, day/week swaps for that calendar week are applied.
     const entries = await apiRequest<any[]>(
-      `/timetable?school_id=${schoolId}`
+      `/timetable?school_id=${schoolId}${weekOf ? `&week_of=${weekOf}` : ''}`
     );
 
     return entries.map(mapBackendEntry);

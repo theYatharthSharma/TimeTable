@@ -1,5 +1,6 @@
 
 import uuid
+from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
@@ -21,6 +22,7 @@ from app.schemas.timetable import (
     TimetableEntryOut,
     TimetableEntryUpdate,
 )
+from app.services.swap_service import apply_week_overrides
 from app.services.timetable_generation_service import (
     TimetableGenerationError,
     generate_timetable as run_timetable_generation,
@@ -37,10 +39,11 @@ router = APIRouter(prefix="/timetable", tags=["timetable"])
 async def list_entries(
     section_id: uuid.UUID | None = None,
     teacher_id: uuid.UUID | None = None,
+    week_of: date | None = None,
     school_id: uuid.UUID = Depends(get_scoped_school_id),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-) -> list[TimetableEntry]:
+) -> list:
     """
     Return timetable entries for the selected school.
 
@@ -79,12 +82,14 @@ async def list_entries(
                 detail="You can only view your own timetable.",
             )
 
-        stmt = stmt.where(
-            TimetableEntry.teacher_id
-            == current_user.teacher_profile_id
-        )
+        # With week_of, filtering happens after overrides are applied.
+        if week_of is None:
+            stmt = stmt.where(
+                TimetableEntry.teacher_id
+                == current_user.teacher_profile_id
+            )
 
-    elif teacher_id is not None:
+    elif teacher_id is not None and week_of is None:
         # Preserve filtering for principals and admins.
         stmt = stmt.where(
             TimetableEntry.teacher_id == teacher_id
@@ -106,8 +111,20 @@ async def list_entries(
     )
 
     result = await db.execute(stmt)
+    entries = list(result.scalars().all())
 
-    return list(result.scalars().all())
+    if week_of is None:
+        return entries
+
+    # The timetable as it is in that calendar week: day / week swaps applied.
+    return await apply_week_overrides(
+        db, school_id, entries, week_of,
+        only_teacher=(
+            current_user.teacher_profile_id
+            if current_user.role == UserRole.TEACHER
+            else teacher_id
+        ),
+    )
 
 
 # ============================================================
