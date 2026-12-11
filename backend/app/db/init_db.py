@@ -1,20 +1,22 @@
 
 """
 One-time bootstrap: create tables, seed the feature catalog, and create
-the first admin user if none exists. If the configured admin already
-exists, update its password from FIRST_ADMIN_PASSWORD.
+the first admin user if none exists. An existing admin's password is
+left alone on every run (safe to run at each container start).
 
 Run with:
     python -m app.db.init_db
+    python -m app.db.init_db --reset-admin-password   # deliberately reset it
 
 Use Alembic migrations as the normal production schema-management process.
 """
 import asyncio
+import sys
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
+from app.core.config import looks_like_placeholder, settings
 from app.core.permissions import DEFAULT_FEATURES
 from app.core.security import hash_password
 from app.db.base import Base  # noqa: F401 - registers models on Base.metadata
@@ -47,12 +49,20 @@ async def seed_features(db: AsyncSession) -> None:
     await db.commit()
 
 
-async def seed_admin(db: AsyncSession) -> None:
+def _require_strong_admin_password() -> None:
+    password = settings.FIRST_ADMIN_PASSWORD
+    if len(password) < 8 or looks_like_placeholder(password):
+        raise RuntimeError(
+            "FIRST_ADMIN_PASSWORD is a placeholder or shorter than 8 characters. "
+            "Set a real password in .env before creating the admin."
+        )
+
+
+async def seed_admin(db: AsyncSession, reset_password: bool = False) -> None:
     """
     Create the configured admin if no admin exists.
 
-    If the configured admin email already exists, update that account's
-    password hash using FIRST_ADMIN_PASSWORD.
+    An existing admin is left untouched unless reset_password=True.
     """
     result = await db.execute(
         select(User).where(User.email == settings.FIRST_ADMIN_EMAIL)
@@ -60,9 +70,13 @@ async def seed_admin(db: AsyncSession) -> None:
     admin = result.scalar_one_or_none()
 
     if admin is not None:
+        if not reset_password:
+            print(f"Admin {settings.FIRST_ADMIN_EMAIL} already exists; password left unchanged.")
+            return
+        _require_strong_admin_password()
         admin.hashed_password = hash_password(settings.FIRST_ADMIN_PASSWORD)
         await db.commit()
-        print(f"Updated admin password for: {settings.FIRST_ADMIN_EMAIL}")
+        print(f"Reset admin password for: {settings.FIRST_ADMIN_EMAIL}")
         return
 
     # Do not silently create a second admin if a different admin exists.
@@ -78,6 +92,7 @@ async def seed_admin(db: AsyncSession) -> None:
         )
         return
 
+    _require_strong_admin_password()
     admin = User(
         full_name=settings.FIRST_ADMIN_NAME,
         email=settings.FIRST_ADMIN_EMAIL,
@@ -97,7 +112,7 @@ async def main() -> None:
 
     async with AsyncSessionLocal() as db:
         await seed_features(db)
-        await seed_admin(db)
+        await seed_admin(db, reset_password="--reset-admin-password" in sys.argv)
 
 
 if __name__ == "__main__":

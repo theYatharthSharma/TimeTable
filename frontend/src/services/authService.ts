@@ -1,6 +1,7 @@
 import { User, UserRole } from '../types';
 
 import API_BASE_URL from './apiConfig';
+import { authenticatedFetch } from './authenticatedFetch';
 
 const CURRENT_USER_KEY = 'timegen_current_user';
 const ACCESS_TOKEN_KEY = 'timegen_access_token';
@@ -60,6 +61,17 @@ const mapUser = (user: BackendUser): User => {
       : {}),
   };
 };
+
+async function readError(response: Response): Promise<string> {
+  try {
+    const payload = await response.json();
+    if (typeof payload?.detail === 'string') return payload.detail;
+    if (Array.isArray(payload?.detail)) {
+      return payload.detail.map((x: { msg?: string }) => x.msg ?? 'Invalid request').join(', ');
+    }
+  } catch { /* fall through */ }
+  return `Request failed (${response.status}).`;
+}
 
 export const authService = {
   /**
@@ -315,23 +327,38 @@ export const authService = {
   },
 
   /**
-   * Update locally stored profile information.
+   * Save the display name on the server, then refresh the cached user.
    */
-  updateProfile(updates: Partial<User>): User {
+  async updateName(name: string): Promise<User> {
     const current = this.getCurrentUser();
 
     if (!current) {
       throw new Error('No authenticated user.');
     }
 
-    const updated: User = {
-      ...current,
-      ...updates,
-    };
+    const response = await authenticatedFetch(`${API_BASE_URL}/auth/me`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ full_name: name }),
+    });
+    if (!response.ok) throw new Error(await readError(response));
 
+    const saved = (await response.json()) as BackendUser;
+    const updated: User = { ...current, name: saved.full_name };
     this.setCurrentUser(updated);
-
     return updated;
+  },
+
+  /**
+   * Change the signed-in user's password (server verifies the current one).
+   */
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    const response = await authenticatedFetch(`${API_BASE_URL}/auth/change-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    });
+    if (!response.ok) throw new Error(await readError(response));
   },
 
   /**

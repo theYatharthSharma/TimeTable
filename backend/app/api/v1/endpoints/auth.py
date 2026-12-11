@@ -6,11 +6,17 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
-from app.core.security import create_access_token, create_refresh_token, decode_token, verify_password
+from app.core.security import (
+    create_access_token,
+    create_refresh_token,
+    decode_token,
+    hash_password,
+    verify_password,
+)
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.token import RefreshRequest, Token
-from app.schemas.user import UserOut
+from app.schemas.user import ChangePasswordRequest, ProfileUpdate, UserOut
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -50,6 +56,32 @@ async def refresh(body: RefreshRequest, db: AsyncSession = Depends(get_db)) -> T
     )
 
 
+@router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
+async def change_password(
+    body: ChangePasswordRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    # 400, not 401: the frontend treats 401 as an expired session and logs the user out.
+    if not verify_password(body.current_password, current_user.hashed_password):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is incorrect.")
+    if body.new_password == body.current_password:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "New password must be different from the current one.")
+    current_user.hashed_password = hash_password(body.new_password)
+    await db.commit()
+
+
 @router.get("/me", response_model=UserOut)
 async def read_me(current_user: User = Depends(get_current_user)) -> User:
+    return current_user
+
+
+@router.patch("/me", response_model=UserOut)
+async def update_me(
+    body: ProfileUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    current_user.full_name = body.full_name
+    await db.commit()
     return current_user

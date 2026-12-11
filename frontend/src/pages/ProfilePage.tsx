@@ -15,33 +15,35 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   onShowToast,
 }) => {
   const [name, setName] = useState(currentUser.name);
-  const [email, setEmail] = useState(currentUser.email);
-  const [schoolName, setSchoolName] = useState(currentUser.schoolName);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Password fields
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    const updated = authService.updateProfile({
-      name,
-      email,
-      schoolName,
-    });
-    onUpdateUser(updated);
-    onShowToast('Profile details updated successfully', 'success');
+    setIsSaving(true);
+    try {
+      const updated = await authService.updateName(name.trim());
+      onUpdateUser(updated);
+      onShowToast('Profile details updated successfully', 'success');
+    } catch (error) {
+      onShowToast(error instanceof Error ? error.message : 'Could not update profile.', 'error');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleChangePassword = (e: React.FormEvent) => {
+  const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentPassword) {
       onShowToast('Please enter your current password.', 'error');
       return;
     }
-    if (newPassword.length < 6) {
-      onShowToast('New password must be at least 6 characters.', 'error');
+    if (newPassword.length < 8) {
+      onShowToast('New password must be at least 8 characters.', 'error');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -49,10 +51,18 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       return;
     }
 
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    onShowToast('Password updated successfully', 'success');
+    setIsSaving(true);
+    try {
+      await authService.changePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      onShowToast('Password updated successfully', 'success');
+    } catch (error) {
+      onShowToast(error instanceof Error ? error.message : 'Could not change password.', 'error');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -129,10 +139,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 </label>
                 <input
                   type="email"
-                  required
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  className="w-full px-3 py-2 text-xs text-slate-900 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-600"
+                  readOnly
+                  value={currentUser.email}
+                  className="w-full px-3 py-2 text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl cursor-not-allowed"
                 />
               </div>
 
@@ -142,17 +151,17 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 </label>
                 <input
                   type="text"
-                  required
-                  value={schoolName}
-                  onChange={e => setSchoolName(e.target.value)}
-                  className="w-full px-3 py-2 text-xs text-slate-900 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-600"
+                  readOnly
+                  value={currentUser.schoolName}
+                  className="w-full px-3 py-2 text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl cursor-not-allowed"
                 />
               </div>
 
               <div className="pt-2 flex justify-end">
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors shadow-xs"
+                  disabled={isSaving}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-semibold text-xs transition-colors shadow-xs"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>Save Changes</span>
@@ -191,7 +200,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     type="password"
                     value={newPassword}
                     onChange={e => setNewPassword(e.target.value)}
-                    placeholder="At least 6 characters"
+                    placeholder="At least 8 characters"
                     className="w-full px-3 py-2 text-xs text-slate-900 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-600"
                   />
                 </div>
@@ -212,7 +221,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               <div className="pt-2 flex justify-end">
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors shadow-xs"
+                  disabled={isSaving}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-semibold text-xs transition-colors shadow-xs"
                 >
                   <Lock className="w-3.5 h-3.5" />
                   <span>Update Password</span>

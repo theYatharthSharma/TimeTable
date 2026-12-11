@@ -15,7 +15,9 @@ from app.core.permissions import FeatureCode
 from app.db.session import get_db
 from app.models.availability import TeacherAvailability
 from app.models.school import School
-from app.models.timetable import TimetableEntry
+from app.models.subject import Subject
+from app.models.teacher import Teacher
+from app.models.timetable import DayOfWeek, TimetableEntry
 from app.models.user import User, UserRole
 from app.schemas.timetable import (
     GenerationConfig,
@@ -29,6 +31,25 @@ from app.services.timetable_generation_service import (
 )
 
 router = APIRouter(prefix="/timetable", tags=["timetable"])
+
+
+def _parse_day(day: str) -> DayOfWeek:
+    try:
+        return DayOfWeek(day)
+    except ValueError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Invalid day.") from None
+
+
+async def _require_school_refs(
+    db: AsyncSession, school_id: uuid.UUID, teacher_id: uuid.UUID, subject_id: uuid.UUID
+) -> None:
+    """Ids come from the request body, so prove they belong to the caller's school."""
+    teacher = await db.get(Teacher, teacher_id)
+    if teacher is None or teacher.school_id != school_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Teacher not found.")
+    subject = await db.get(Subject, subject_id)
+    if subject is None or subject.school_id != school_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Subject not found.")
 
 
 # ============================================================
@@ -166,6 +187,9 @@ async def upsert_entry(
             detail="Period must be greater than 0.",
         )
 
+    day_enum = _parse_day(day)
+    await _require_school_refs(db, school_id, body.teacher_id, body.subject_id)
+
     # --------------------------------------------------------
     # Find existing timetable entry
     # --------------------------------------------------------
@@ -174,7 +198,7 @@ async def upsert_entry(
         select(TimetableEntry).where(
             TimetableEntry.school_id == school_id,
             TimetableEntry.section_id == section_id,
-            TimetableEntry.day == day,
+            TimetableEntry.day == day_enum,
             TimetableEntry.period == period,
         )
     )
@@ -198,7 +222,7 @@ async def upsert_entry(
         select(TimetableEntry).where(
             TimetableEntry.school_id == school_id,
             TimetableEntry.teacher_id == body.teacher_id,
-            TimetableEntry.day == day,
+            TimetableEntry.day == day_enum,
             TimetableEntry.period == period,
             TimetableEntry.section_id != section_id,
         )
@@ -227,7 +251,7 @@ async def upsert_entry(
 
     if availability:
         schedule = availability.schedule or {}
-        day_schedule = schedule.get(day, {})
+        day_schedule = schedule.get(day_enum.value, {})
 
         is_unavailable = (
             day_schedule.get(str(period)) is False
