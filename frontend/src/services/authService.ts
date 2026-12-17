@@ -62,7 +62,7 @@ const mapUser = (user: BackendUser): User => {
   };
 };
 
-async function readError(response: Response): Promise<string> {
+export async function readError(response: Response): Promise<string> {
   try {
     const payload = await response.json();
     if (typeof payload?.detail === 'string') return payload.detail;

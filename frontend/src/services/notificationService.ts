@@ -2,7 +2,7 @@ import { schoolRequest } from './schoolApi';
 
 export interface AppNotification {
   id: string;
-  category: 'leave' | 'timetable' | 'system';
+  category: 'leave' | 'timetable' | 'notice' | 'system';
   title: string;
   message: string;
   read: boolean;

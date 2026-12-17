@@ -206,6 +206,8 @@ async def create_principal(
     db.add(principal)
 
     try:
+        await db.flush()
+        await permission_service.grant_all_features(db, principal=principal)
         await db.commit()
         await db.refresh(principal)
     except IntegrityError as exc:

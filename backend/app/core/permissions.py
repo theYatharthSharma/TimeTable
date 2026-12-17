@@ -32,6 +32,7 @@ class FeatureCode(str, Enum):
     GENERATE_TIMETABLE = "generate_timetable"
     EDIT_TIMETABLE = "edit_timetable"
     VIEW_REPORTS = "view_reports"
+    USE_AI_ASSISTANT = "use_ai_assistant"  # admin -> principal; teachers inherit it, it is not delegable
 
 
 # (code, display name, description, category) — seeded into the `features`
@@ -91,6 +92,12 @@ DEFAULT_FEATURES: list[tuple[FeatureCode, str, str, str]] = [
         "View Reports & Dashboard",
         "Access aggregate dashboards, conflict reports, and workload stats.",
         "reports",
+    ),
+    (
+        FeatureCode.USE_AI_ASSISTANT,
+        "Use AI Assistant",
+        "Let this school's principal and teachers use the chat assistant.",
+        "ai",
     ),
 ]
 

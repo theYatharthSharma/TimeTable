@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bell, CheckCheck, CalendarDays, ClipboardList, Info, Search, SlidersHorizontal } from 'lucide-react';
+import { Bell, CheckCheck, CalendarDays, ClipboardList, Info, Megaphone, Search, SlidersHorizontal } from 'lucide-react';
 import { notificationService, type AppNotification } from '../services/notificationService';
 
 type NotificationFilter = 'all' | 'unread' | 'read';
 
 const categoryIcon = (category: AppNotification['category']) =>
-  category === 'leave' ? CalendarDays : category === 'timetable' ? ClipboardList : Info;
+  category === 'leave' ? CalendarDays : category === 'timetable' ? ClipboardList : category === 'notice' ? Megaphone : Info;
 
 /** Notification centre: the signed-in user's own notifications, with read state. */
 export const NotificationsPage: React.FC = () => {

@@ -4,9 +4,11 @@ from app.api.v1.endpoints import (
     academic,
     admin,
     ai_constraints,
+    assistant,
     auth,
     availability,
     leave,
+    notices,
     notifications,
     principal,
     swap,
@@ -30,3 +32,5 @@ api_router.include_router(ai_constraints.router)
 api_router.include_router(leave.router)
 api_router.include_router(notifications.router)
 api_router.include_router(swap.router)
+api_router.include_router(notices.router)
+api_router.include_router(assistant.router)

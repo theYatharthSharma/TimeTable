@@ -78,8 +78,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
             <div className="grid grid-cols-3 gap-2">
               {/* ADMIN */}
-              <div className="p-3 rounded-xl border border-blue-600 bg-blue-50/60">
-                <Shield className="w-4 h-4 mb-1.5 text-blue-600" />
+              <div className="p-3 rounded-xl border border-slate-200 bg-white">
+                <Shield className="w-4 h-4 mb-1.5 text-slate-500" />
 
                 <div className="text-xs font-semibold text-slate-900">
                   Admin

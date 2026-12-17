@@ -24,6 +24,7 @@ import {
 import { User, UserRole } from '../../types';
 import type { School as SchoolRecord } from '../../services/adminService';
 import { notificationService, NOTIFICATIONS_CHANGED } from '../../services/notificationService';
+import { AssistantChat } from '../assistant/AssistantChat';
 
 interface AppLayoutProps {
   currentUser: User;
@@ -377,6 +378,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           <div className="max-w-7xl mx-auto">{children}</div>
         </main>
       </div>
+
+      {/* Shown only when the admin has enabled the assistant for this school (the chat checks by itself). */}
+      {currentUser.role !== 'admin' && <AssistantChat currentUser={currentUser} />}
     </div>
   );
 };

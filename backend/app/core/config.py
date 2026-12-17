@@ -41,6 +41,17 @@ class Settings(BaseSettings):
     FIRST_ADMIN_EMAIL: str = "admin@timegen.ai"
     FIRST_ADMIN_PASSWORD: str = "change-this-password"
 
+    # --- AI assistant ---
+    # Any OpenAI-compatible server works (Ollama, vLLM, llama.cpp...). Keep it on infrastructure you control.
+    LLM_BASE_URL: str = "http://localhost:11434/v1"
+    LLM_MODEL: str = "llama3.1:8b"
+    LLM_API_KEY: str = ""
+    LLM_TIMEOUT_SECONDS: float = 20.0
+    SCHOOL_TIMEZONE: str = "Asia/Kolkata"
+    ASSISTANT_RATE_PER_MINUTE: int = 20
+    ASSISTANT_RATE_PER_DAY: int = 200
+    ASSISTANT_ACTION_TTL_MINUTES: int = 10
+
     @field_validator("SECRET_KEY")
     @classmethod
     def _secret_must_be_strong(cls, value: str) -> str:

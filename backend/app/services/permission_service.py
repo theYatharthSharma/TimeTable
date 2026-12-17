@@ -10,8 +10,20 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.permissions import FeatureCode
+from app.models.feature import Feature
 from app.models.permission_grant import PermissionGrant
 from app.models.user import User, UserRole
+
+
+async def grant_all_features(db: AsyncSession, *, principal: User) -> None:
+    """Default-on for principals. Any existing row, even a revoked one, is left as is. Caller commits."""
+    seen = set((await db.scalars(
+        select(PermissionGrant.feature_code).where(PermissionGrant.grantee_id == principal.id)
+    )).all())
+    for code in (await db.scalars(select(Feature.code))).all():
+        if code not in seen:
+            db.add(PermissionGrant(school_id=principal.school_id, grantee_id=principal.id, feature_code=code))
 
 
 async def get_active_grant(
@@ -73,6 +85,11 @@ async def grant_feature_as_principal(
       2. The principal must CURRENTLY hold an active grant for this exact
          feature — you cannot hand out what you don't have.
     """
+    if feature_code == FeatureCode.USE_AI_ASSISTANT.value:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "This feature cannot be delegated; teachers get it automatically while their school has it.",
+        )
     if teacher.role != UserRole.TEACHER:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Grantee must be a teacher.")
     if teacher.school_id != principal.school_id:
@@ -148,4 +165,4 @@ async def list_delegable_features(db: AsyncSession, *, principal: User) -> list[
             PermissionGrant.is_active.is_(True),
         )
     )
-    return [row[0] for row in result.all()]
+    return [row[0] for row in result.all() if row[0] != FeatureCode.USE_AI_ASSISTANT.value]

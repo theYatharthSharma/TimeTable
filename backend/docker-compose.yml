@@ -24,6 +24,10 @@ services:
     env_file: .env
     environment:
       POSTGRES_SERVER: db
+      # Ollama runs on the host; "localhost" inside the container would miss it.
+      LLM_BASE_URL: ${DOCKER_LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       db:
         condition: service_healthy
