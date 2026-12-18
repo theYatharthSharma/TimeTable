@@ -16,16 +16,6 @@ from app.models.permission_grant import PermissionGrant
 from app.models.user import User, UserRole
 
 
-async def grant_all_features(db: AsyncSession, *, principal: User) -> None:
-    """Default-on for principals. Any existing row, even a revoked one, is left as is. Caller commits."""
-    seen = set((await db.scalars(
-        select(PermissionGrant.feature_code).where(PermissionGrant.grantee_id == principal.id)
-    )).all())
-    for code in (await db.scalars(select(Feature.code))).all():
-        if code not in seen:
-            db.add(PermissionGrant(school_id=principal.school_id, grantee_id=principal.id, feature_code=code))
-
-
 async def get_active_grant(
     db: AsyncSession, *, grantee_id: uuid.UUID, feature_code: str
 ) -> PermissionGrant | None:
@@ -166,3 +156,35 @@ async def list_delegable_features(db: AsyncSession, *, principal: User) -> list[
         )
     )
     return [row[0] for row in result.all() if row[0] != FeatureCode.USE_AI_ASSISTANT.value]
+
+
+async def grant_missing_default_features(
+    db: AsyncSession, principals: list[User], granted_by_id: uuid.UUID | None = None
+) -> int:
+    """Principals have every active feature on by default. Adds only the (principal, feature) pairs that
+    have no row at all, so a feature an admin switched off earlier (its row is kept, inactive) stays off.
+    Safe to run repeatedly. The caller commits. Returns how many grants were added."""
+    principals = [p for p in principals if p.school_id is not None]
+    if not principals:
+        return 0
+    codes = (await db.execute(select(Feature.code).where(Feature.is_active.is_(True)))).scalars().all()
+    have = {
+        (row[0], row[1])
+        for row in (
+            await db.execute(
+                select(PermissionGrant.grantee_id, PermissionGrant.feature_code).where(
+                    PermissionGrant.grantee_id.in_([p.id for p in principals])
+                )
+            )
+        ).all()
+    }
+    added = 0
+    for principal in principals:
+        for code in codes:
+            if (principal.id, code) not in have:
+                db.add(PermissionGrant(
+                    school_id=principal.school_id, grantee_id=principal.id, feature_code=code,
+                    granted_by_id=granted_by_id, is_active=True,
+                ))
+                added += 1
+    return added

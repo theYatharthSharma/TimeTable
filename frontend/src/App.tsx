@@ -76,10 +76,12 @@ export default function App() {
    * Current application page.
    */
   useEffect(() => {
-    const handleSessionExpired = () => {
+    const handleSessionExpired = (event: Event) => {
+      // A deleted account carries its own message ("terminated by the principal").
+      const message = (event as CustomEvent<{ message?: string }>).detail?.message;
       setCurrentUser(null);
       setCurrentPage('dashboard');
-      setLoginError('Your session expired. Please sign in again.');
+      setLoginError(message ?? 'Your session expired. Please sign in again.');
     };
     window.addEventListener('timegen:session-expired', handleSessionExpired);
     return () => window.removeEventListener('timegen:session-expired', handleSessionExpired);

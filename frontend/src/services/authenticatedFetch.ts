@@ -5,13 +5,24 @@ const REFRESH_TOKEN_KEY = 'timegen_refresh_token';
 const CURRENT_USER_KEY = 'timegen_current_user';
 
 let refreshInFlight: Promise<boolean> | null = null;
+let refreshTerminatedMessage: string | null = null;
 
-function endSession(): void {
+/** If this 401 says the account was deliberately deleted, return the message to show on the sign-in screen. */
+async function terminationMessage(response: Response): Promise<string | null> {
+    try {
+        const data = await response.clone().json();
+        return data?.detail?.code === 'account_terminated' ? String(data.detail.message) : null;
+    } catch {
+        return null;
+    }
+}
+
+function endSession(message?: string | null): void {
     localStorage.removeItem(ACCESS_TOKEN_KEY);
     localStorage.removeItem(REFRESH_TOKEN_KEY);
     localStorage.removeItem(CURRENT_USER_KEY);
     // Keep the admin's selected school; it is a UI preference, not a credential.
-    window.dispatchEvent(new Event('timegen:session-expired'));
+    window.dispatchEvent(new CustomEvent('timegen:session-expired', { detail: { message: message ?? undefined } }));
 }
 
 async function refreshAccessToken(): Promise<boolean> {
@@ -27,7 +38,10 @@ async function refreshAccessToken(): Promise<boolean> {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ refresh_token: refreshToken }),
             });
-            if (!response.ok) return false;
+            if (!response.ok) {
+                refreshTerminatedMessage = await terminationMessage(response);
+                return false;
+            }
 
             const tokens = await response.json() as {
                 access_token?: string;
@@ -76,9 +90,17 @@ export async function authenticatedFetch(
         return firstResponse;
     }
 
+    // Deleted account: no point refreshing, just sign out and say why.
+    const terminated = await terminationMessage(firstResponse);
+    if (terminated) {
+        endSession(terminated);
+        return firstResponse;
+    }
+
+    refreshTerminatedMessage = null;
     const refreshed = await refreshAccessToken();
     if (!refreshed) {
-        endSession();
+        endSession(refreshTerminatedMessage);
         return firstResponse;
     }
 

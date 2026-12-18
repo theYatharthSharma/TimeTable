@@ -16,7 +16,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require_role
+from app.api.deps import get_current_user, require_role
 from app.core.security import hash_password
 from app.db.session import get_db
 
@@ -29,6 +29,7 @@ from app.models.ai_constraint import AiConstraint
 from app.models.permission_grant import PermissionGrant
 from app.models.school import School
 from app.models.user import User, UserRole
+from app.services.permission_service import grant_missing_default_features
 
 from app.schemas.feature import FeatureCreate, FeatureOut
 from app.schemas.permission import GrantCreate, GrantOut
@@ -176,7 +177,9 @@ async def update_school(
 async def create_principal(
     body: PrincipalCreate,
     db: AsyncSession = Depends(get_db),
+    current_admin: User = Depends(get_current_user),
 ) -> User:
+    admin_id = current_admin.id
     school = await db.get(School, body.school_id)
 
     if school is None:
@@ -207,7 +210,8 @@ async def create_principal(
 
     try:
         await db.flush()
-        await permission_service.grant_all_features(db, principal=principal)
+        # Every feature is on by default for a new principal; the admin can switch any off afterwards.
+        await grant_missing_default_features(db, [principal], granted_by_id=admin_id)
         await db.commit()
         await db.refresh(principal)
     except IntegrityError as exc:

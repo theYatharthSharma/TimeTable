@@ -4,13 +4,14 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_scoped_school_id, require_feature
+from app.api.deps import get_current_user, get_scoped_school_id, require_feature, require_role
 from app.core.permissions import FeatureCode
 from app.db.session import get_db
 from app.models.teacher import Teacher, TeacherSection, TeacherStandard, TeacherSubject
 from app.models.academic import Section, Standard
 from app.models.subject import Subject
 from app.models.user import User, UserRole
+from app.services.account_service import terminate_teacher
 from app.schemas.teacher import (
     NamedRef, SelfSection, SelfSubject, TeacherCreate, TeacherOut,
     TeacherSelfOut, TeacherUpdate,
@@ -174,10 +175,13 @@ async def update_teacher(
 
 @router.delete("/{teacher_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[_manage])
 async def delete_teacher(
-    teacher_id: uuid.UUID, school_id: uuid.UUID = Depends(get_scoped_school_id), db: AsyncSession = Depends(get_db)
+    teacher_id: uuid.UUID,
+    school_id: uuid.UUID = Depends(get_scoped_school_id),
+    actor: User = Depends(require_role(UserRole.ADMIN, UserRole.PRINCIPAL)),  # permanent, so not delegable
+    db: AsyncSession = Depends(get_db),
 ) -> None:
+    """Permanently delete a teacher: their profile, their login, and everything attached to them."""
     teacher = await db.get(Teacher, teacher_id)
     if teacher is None or teacher.school_id != school_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Teacher not found.")
-    await db.delete(teacher)
-    await db.commit()
+    await terminate_teacher(db, teacher, actor)

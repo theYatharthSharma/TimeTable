@@ -23,7 +23,7 @@ from app.db.base import Base  # noqa: F401 - registers models on Base.metadata
 from app.db.session import AsyncSessionLocal, engine
 from app.models.feature import Feature
 from app.models.user import User, UserRole
-from app.services.permission_service import grant_all_features
+from app.services.permission_service import grant_missing_default_features
 
 
 async def create_tables() -> None:
@@ -57,6 +57,15 @@ def _require_strong_admin_password() -> None:
             "FIRST_ADMIN_PASSWORD is a placeholder or shorter than 8 characters. "
             "Set a real password in .env before creating the admin."
         )
+
+
+async def seed_principal_grants(db: AsyncSession) -> None:
+    """Principals get every active feature by default (never re-enabling one an admin switched off)."""
+    principals = (await db.execute(select(User).where(User.role == UserRole.PRINCIPAL))).scalars().all()
+    added = await grant_missing_default_features(db, list(principals))
+    await db.commit()
+    if added:
+        print(f"Granted {added} default feature(s) to principals.")
 
 
 async def seed_admin(db: AsyncSession, reset_password: bool = False) -> None:
@@ -107,22 +116,14 @@ async def seed_admin(db: AsyncSession, reset_password: bool = False) -> None:
     print(f"Created first admin: {settings.FIRST_ADMIN_EMAIL}")
 
 
-async def seed_principal_grants(db: AsyncSession) -> None:
-    """Backfill principals created before features became default-on."""
-    principals = await db.scalars(select(User).where(User.role == UserRole.PRINCIPAL, User.school_id.is_not(None)))
-    for principal in principals.all():
-        await grant_all_features(db, principal=principal)
-    await db.commit()
-
-
 async def main() -> None:
     """Initialize the database and bootstrap the admin account."""
     await create_tables()
 
     async with AsyncSessionLocal() as db:
         await seed_features(db)
-        await seed_admin(db, reset_password="--reset-admin-password" in sys.argv)
         await seed_principal_grants(db)
+        await seed_admin(db, reset_password="--reset-admin-password" in sys.argv)
 
 
 if __name__ == "__main__":

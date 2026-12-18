@@ -17,4 +17,5 @@ from app.models.leave_request import LeaveRequest  # noqa: F401
 from app.models.notification import Notification  # noqa: F401
 from app.models.notice import Notice  # noqa: F401
 from app.models.assistant_action import AssistantAction  # noqa: F401
+from app.models.terminated_account import TerminatedAccount  # noqa: F401
 from app.models.swap import SwapRequest, TimetableOverride  # noqa: F401

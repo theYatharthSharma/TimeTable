@@ -17,6 +17,7 @@ from app.db.session import get_db
 from app.models.user import User
 from app.schemas.token import RefreshRequest, Token
 from app.schemas.user import ChangePasswordRequest, ProfileUpdate, UserOut
+from app.services.account_service import terminated_error
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -44,10 +45,15 @@ async def refresh(body: RefreshRequest, db: AsyncSession = Depends(get_db)) -> T
     if payload is None or payload.get("type") != "refresh":
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid refresh token.")
 
-    user_id = uuid.UUID(payload["sub"])
+    try:
+        user_id = uuid.UUID(payload["sub"])
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid refresh token.") from None
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
-    if user is None or not user.is_active:
+    if user is None:
+        raise await terminated_error(db, user_id) or HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid refresh token.")
+    if not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid refresh token.")
 
     return Token(

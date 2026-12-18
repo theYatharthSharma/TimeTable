@@ -44,9 +44,9 @@ class Settings(BaseSettings):
     # --- AI assistant ---
     # Any OpenAI-compatible server works (Ollama, vLLM, llama.cpp...). Keep it on infrastructure you control.
     LLM_BASE_URL: str = "http://localhost:11434/v1"
-    LLM_MODEL: str = "llama3.1:8b"
+    LLM_MODEL: str = "qwen2.5:7b"  # a starting point: confirm with `python -m scripts.check_llm`
     LLM_API_KEY: str = ""
-    LLM_TIMEOUT_SECONDS: float = 20.0
+    LLM_TIMEOUT_SECONDS: float = 60.0  # the first request after idle must load the model into memory
     SCHOOL_TIMEZONE: str = "Asia/Kolkata"
     ASSISTANT_RATE_PER_MINUTE: int = 20
     ASSISTANT_RATE_PER_DAY: int = 200

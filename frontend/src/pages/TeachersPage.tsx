@@ -122,7 +122,7 @@ export const TeachersPage: React.FC<TeachersPageProps> = ({ onShowToast, openAdd
   };
 
   const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`Are you sure you want to remove ${name}?`)) return;
+    if (!confirm(`Permanently delete ${name}?\n\nTheir login account and all their data (leave, swap requests, availability, lessons) will be erased, and they will be signed out. This cannot be undone.`)) return;
     try {
       await teacherService.deleteTeacher(id);
       setTeachers(await teacherService.getTeachers());

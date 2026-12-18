@@ -39,3 +39,12 @@ class User(UUIDPKMixin, TimestampMixin, Base):
     teacher_profile: Mapped["Teacher"] = relationship(
         back_populates="user_account", foreign_keys=[teacher_profile_id]
     )
+
+
+class DeletedAccount(Base):
+    """No personal data: only lets a deleted user's live session be told who removed it."""
+
+    __tablename__ = "deleted_accounts"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    deleted_by: Mapped[str] = mapped_column(String(20), nullable=False)
