@@ -1,6 +1,7 @@
 import API_BASE_URL from './apiConfig';
 import { authenticatedFetch } from './authenticatedFetch';
 import { authService } from './authService';
+import { readError } from './httpError';
 
 export function getActiveSchoolId(): string {
   const user = authService.getCurrentUser();
@@ -25,15 +26,7 @@ export async function schoolRequest<T>(path: string, init: RequestInit = {}): Pr
   headers.set('Authorization', `Bearer ${token}`);
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   const response = await authenticatedFetch(url, { ...init, headers });
-  if (!response.ok) {
-    let message = `Request failed (${response.status}).`;
-    try {
-      const payload = await response.json();
-      if (typeof payload?.detail === 'string') message = payload.detail;
-      else if (Array.isArray(payload?.detail)) message = payload.detail.map((x: {msg?: string}) => x.msg ?? 'Invalid request').join(', ');
-    } catch { /* use fallback */ }
-    throw new Error(message);
-  }
+  if (!response.ok) throw new Error(await readError(response));
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }

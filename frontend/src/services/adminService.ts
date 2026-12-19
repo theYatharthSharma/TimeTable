@@ -1,5 +1,6 @@
 import API_BASE_URL from './apiConfig';
 import { authenticatedFetch } from './authenticatedFetch';
+import { readError } from './httpError';
 
 const ACCESS_TOKEN_KEY = 'timegen_access_token';
 
@@ -63,22 +64,7 @@ async function apiRequest<T>(
     }
   );
 
-  if (!response.ok) {
-    let message =
-      `Request failed with status ${response.status}`;
-
-    try {
-      const data = await response.json();
-
-      if (typeof data?.detail === 'string') {
-        message = data.detail;
-      }
-    } catch {
-      // Keep default error message.
-    }
-
-    throw new Error(message);
-  }
+  if (!response.ok) throw new Error(await readError(response));
 
   if (response.status === 204) {
     return undefined as T;

@@ -1,4 +1,5 @@
 import API_BASE_URL from './apiConfig';
+import { safeFetch } from './httpError';
 
 const ACCESS_TOKEN_KEY = 'timegen_access_token';
 const REFRESH_TOKEN_KEY = 'timegen_refresh_token';
@@ -82,7 +83,7 @@ export async function authenticatedFetch(
         const headers = new Headers(requestHeaders);
         if (token) headers.set('Authorization', `Bearer ${token}`);
         else headers.delete('Authorization');
-        return fetch(input, { ...init, headers });
+        return safeFetch(input, { ...init, headers });
     };
 
     const firstResponse = await send(localStorage.getItem(ACCESS_TOKEN_KEY));

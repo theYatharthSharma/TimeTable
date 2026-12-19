@@ -3,6 +3,7 @@ import type { Standard, Section } from '../types';
 import API_BASE_URL from './apiConfig';
 import { authenticatedFetch } from './authenticatedFetch';
 import { authService } from './authService';
+import { readError } from './httpError';
 
 interface BackendStandard {
   id: string;
@@ -67,21 +68,7 @@ async function apiRequest<T>(
     },
   });
 
-  if (!response.ok) {
-    let message = `Request failed (${response.status})`;
-
-    try {
-      const data = await response.json();
-
-      if (typeof data?.detail === 'string') {
-        message = data.detail;
-      }
-    } catch {
-      // Keep the fallback error.
-    }
-
-    throw new Error(message);
-  }
+  if (!response.ok) throw new Error(await readError(response));
 
   if (response.status === 204) {
     return undefined as T;

@@ -10,6 +10,7 @@ import { authService } from './authService';
 import API_BASE_URL from './apiConfig';
 import { authenticatedFetch } from './authenticatedFetch';
 import { getActiveSchoolId } from './schoolApi';
+import { readError } from './httpError';
 
 const getAuthToken = (): string | null => {
   return authService.getAccessToken();
@@ -40,25 +41,7 @@ const apiRequest = async <T>(
     headers,
   });
 
-  if (!response.ok) {
-    let message = `Request failed with status ${response.status}`;
-
-    try {
-      const errorData = await response.json();
-
-      if (typeof errorData?.detail === 'string') {
-        message = errorData.detail;
-      } else if (Array.isArray(errorData?.detail)) {
-        message = errorData.detail
-          .map((item: any) => item.msg || JSON.stringify(item))
-          .join(', ');
-      }
-    } catch {
-      // Keep default error message
-    }
-
-    throw new Error(message);
-  }
+  if (!response.ok) throw new Error(await readError(response));
 
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;

@@ -2,6 +2,7 @@ import { User, UserRole } from '../types';
 
 import API_BASE_URL from './apiConfig';
 import { authenticatedFetch } from './authenticatedFetch';
+import { readError, safeFetch } from './httpError';
 
 const CURRENT_USER_KEY = 'timegen_current_user';
 const ACCESS_TOKEN_KEY = 'timegen_access_token';
@@ -62,16 +63,7 @@ const mapUser = (user: BackendUser): User => {
   };
 };
 
-export async function readError(response: Response): Promise<string> {
-  try {
-    const payload = await response.json();
-    if (typeof payload?.detail === 'string') return payload.detail;
-    if (Array.isArray(payload?.detail)) {
-      return payload.detail.map((x: { msg?: string }) => x.msg ?? 'Invalid request').join(', ');
-    }
-  } catch { /* fall through */ }
-  return `Request failed (${response.status}).`;
-}
+export { readError };
 
 export const authService = {
   /**
@@ -167,7 +159,7 @@ export const authService = {
       body.append('username', trimmedEmail);
       body.append('password', password);
 
-      const response = await fetch(
+      const response = await safeFetch(
         `${API_BASE_URL}/auth/login`,
         {
           method: 'POST',
@@ -224,7 +216,7 @@ export const authService = {
       /*
        * Fetch the authenticated user from FastAPI.
        */
-      const meResponse = await fetch(
+      const meResponse = await safeFetch(
         `${API_BASE_URL}/auth/me`,
         {
           method: 'GET',
